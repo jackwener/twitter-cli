@@ -1,6 +1,6 @@
 # twitter-cli
 
-[![CI](https://github.com/public-clis/twitter-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/public-clis/twitter-cli/actions/workflows/ci.yml)
+[![CI](https://github.com/jackwener/twitter-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jackwener/twitter-cli/actions/workflows/ci.yml)
 [![PyPI version](https://badge.fury.io/py/twitter-cli.svg)](https://pypi.org/project/twitter-cli/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](https://pypi.org/project/twitter-cli/)
 
@@ -78,7 +78,7 @@ uv tool upgrade twitter-cli
 Install from source:
 
 ```bash
-git clone git@github.com:public-clis/twitter-cli.git
+git clone git@github.com:jackwener/twitter-cli.git
 cd twitter-cli
 uv sync
 ```
@@ -405,7 +405,7 @@ twitter-cli ships with a [`SKILL.md`](./SKILL.md) so AI agents can execute commo
 #### [Skills CLI](https://github.com/vercel-labs/skills) (Recommended)
 
 ```bash
-npx skills add public-clis/twitter-cli
+npx skills add jackwener/twitter-cli
 ```
 
 | Flag | Description |
@@ -418,7 +418,7 @@ npx skills add public-clis/twitter-cli
 
 ```bash
 mkdir -p .agents/skills
-git clone git@github.com:public-clis/twitter-cli.git .agents/skills/twitter-cli
+git clone git@github.com:jackwener/twitter-cli.git .agents/skills/twitter-cli
 ```
 
 #### ~~OpenClaw / ClawHub~~ (Deprecated)
@@ -699,7 +699,7 @@ twitter-cli 提供了 [`SKILL.md`](./SKILL.md)，可让 AI Agent 更稳定地调
 #### [Skills CLI](https://github.com/vercel-labs/skills)（推荐）
 
 ```bash
-npx skills add public-clis/twitter-cli
+npx skills add jackwener/twitter-cli
 ```
 
 | 参数 | 说明 |
@@ -712,7 +712,7 @@ npx skills add public-clis/twitter-cli
 
 ```bash
 mkdir -p .agents/skills
-git clone git@github.com:public-clis/twitter-cli.git .agents/skills/twitter-cli
+git clone git@github.com:jackwener/twitter-cli.git .agents/skills/twitter-cli
 ```
 
 #### ~~OpenClaw / ClawHub~~（已过时）
