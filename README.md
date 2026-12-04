@@ -8,8 +8,8 @@ A terminal-first CLI for Twitter/X: read timelines, bookmarks, and user profiles
 
 <table>
   <tr>
-    <td width="150" valign="middle">
-      <a href="https://www.swiftproxy.net/?ref=twittercli"><img src="assets/swiftproxy-banner.jpg" width="140" alt="Swiftproxy"></a>
+    <td width="196" valign="middle">
+      <a href="https://www.swiftproxy.net/?ref=twittercli"><img src="assets/swiftproxy-banner.jpg" width="182" alt="Swiftproxy"></a>
     </td>
     <td valign="middle"><b>Sponsored by <a href="https://www.swiftproxy.net/?ref=twittercli">Swiftproxy</a></b> — residential rotating proxies for web scraping, automation and AI agents.</td>
   </tr>
