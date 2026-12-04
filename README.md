@@ -6,6 +6,13 @@
 
 A terminal-first CLI for Twitter/X: read timelines, bookmarks, and user profiles without API keys.
 
+<p align="center">
+  <a href="https://www.swiftproxy.net/?ref=twittercli">
+    <img src="assets/swiftproxy-logo.png" alt="Swiftproxy" width="320">
+  </a><br>
+  <sub><b>Sponsored by <a href="https://www.swiftproxy.net/?ref=twittercli">Swiftproxy</a></b> — residential rotating proxies for web scraping, automation and AI agents.</sub>
+</p>
+
 ## More Tools
 
 - [xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli) — Xiaohongshu (小红书) CLI for notes and account workflows
