@@ -4,7 +4,7 @@
 [![PyPI version](https://badge.fury.io/py/twitter-cli.svg)](https://pypi.org/project/twitter-cli/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](https://pypi.org/project/twitter-cli/)
 
-A terminal-first CLI for Twitter/X: read timelines, bookmarks, and user profiles without API keys.
+A terminal-first Twitter/X CLI for humans and AI agents (Claude Code, Cursor, MCP): read timelines, bookmarks, search, articles, and post without API keys — structured YAML/JSON output with browser cookie auth and TLS fingerprint impersonation. Install: `uv tool install twitter-cli`.
 
 <table>
   <tr>
