@@ -336,45 +336,34 @@ def _extract_atomic_content(block, entity_map):
 _extract_atomic_markdown = _extract_atomic_content
 
 
-def _utf16_offset_map(text):
-    # type: (str) -> Dict[int, int]
-    """Map UTF-16 code unit boundaries to Python codepoint indices."""
-    mapping = {0: 0}
-    utf16_pos = 0
-    for py_idx, ch in enumerate(text):
-        utf16_pos += 2 if ord(ch) > 0xFFFF else 1
-        mapping[utf16_pos] = py_idx + 1
-    return mapping
+def _valid_draft_range(offset, length, text):
+    # type: (Any, Any, str) -> Optional[Tuple[int, int]]
+    """Convert an article (offset, length) range into Python slice indices.
 
-
-def _valid_draft_range(offset, length, u16_map):
-    # type: (Any, Any, Dict[int, int]) -> Optional[Tuple[int, int]]
-    """Convert a Draft.js UTF-16 (offset, length) range into Python slice indices."""
+    X returns article ranges in Unicode code points, not in the UTF-16 units Draft.js uses in the
+    browser, so they index a Python string directly. A style covering a whole block sometimes still
+    carries the UTF-16 length; that small overshoot is clamped, anything longer is invalid.
+    """
     if isinstance(offset, bool) or isinstance(length, bool):
         return None
     if not isinstance(offset, int) or not isinstance(length, int) or length <= 0 or offset < 0:
         return None
-    py_start = u16_map.get(offset)
-    py_end = u16_map.get(offset + length)
-    if py_start is None or py_end is None or py_end <= py_start:
+    end = offset + length
+    if offset >= len(text) or end > len(text) + sum(ord(ch) > 0xFFFF for ch in text):
         return None
-    return py_start, py_end
+    return offset, min(end, len(text))
 
 
 def _render_article_text_block(block, entity_map):
     # type: (Dict[str, Any], Dict[str, Any]) -> str
     """Render a Draft.js text block, converting inline styles and hyperlinks to Markdown.
 
-    Both inlineStyleRanges and entityRanges (links) use Draft.js UTF-16 code
-    unit offsets. Links take priority over overlapping style spans so offsets
-    are never corrupted, and accepted non-overlapping spans are applied
-    right-to-left.
+    Links take priority over overlapping style spans so offsets are never
+    corrupted, and accepted non-overlapping spans are applied right-to-left.
     """
     text = block.get("text", "")
     if not isinstance(text, str) or not text:
         return ""
-
-    u16_map = _utf16_offset_map(text)
 
     # Collect operations as (priority, start, end, replacement): lower priority wins overlaps.
     candidates = []  # type: List[Tuple[int, int, int, str]]
@@ -389,7 +378,7 @@ def _render_article_text_block(block, entity_map):
             continue
         if str(entity.get("type") or "").upper() != "LINK":
             continue
-        bounds = _valid_draft_range(entity_range.get("offset"), entity_range.get("length"), u16_map)
+        bounds = _valid_draft_range(entity_range.get("offset"), entity_range.get("length"), text)
         if bounds is None:
             continue
         py_start, py_end = bounds
@@ -414,14 +403,19 @@ def _render_article_text_block(block, entity_map):
         if not isinstance(sr, dict):
             continue
         style = str(sr.get("style", "")).upper()
-        bounds = _valid_draft_range(sr.get("offset"), sr.get("length"), u16_map)
+        bounds = _valid_draft_range(sr.get("offset"), sr.get("length"), text)
         if bounds is None:
             continue
         py_start, py_end = bounds
         if style in style_markers:
             open_m, close_m = style_markers[style]
+            # "**bold **" is not bold in Markdown: keep edge whitespace outside the markers.
             segment = text[py_start:py_end]
-            candidates.append((1, py_start, py_end, "%s%s%s" % (open_m, segment, close_m)))
+            py_start += len(segment) - len(segment.lstrip())
+            segment = segment.strip()
+            if segment:
+                py_end = py_start + len(segment)
+                candidates.append((1, py_start, py_end, "%s%s%s" % (open_m, segment, close_m)))
 
     if not candidates:
         return text
