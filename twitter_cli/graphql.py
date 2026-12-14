@@ -47,6 +47,7 @@ FALLBACK_QUERY_IDS = {
     "GenericTimelineById": "UToImY30uYcerTaw8gu21w",
     "Bookmarks": "fjf5b5Lu82lYMSBRhppK2g",
     "ListLatestTweetsTimeline": "UMc_lPEeKz_WiKSY8ZT7yw",
+    "ListsManagementPageTimeline": "HeY9oqJxWKHSTCoBXaWnHg",
     "Followers": "Xe3y9_ndZ9-RtWz8zd_wpg",
     "Following": "eDqlbOS46zda8jDT8dEQ_Q",
     CREATE_TWEET_OPERATION: "wR5Z_lEibLvkew3tF9w-Sg",

@@ -173,6 +173,7 @@ twitter show 2                         # Open tweet #2 from last feed/search lis
 twitter show 2 --full-text             # Full text in reply table
 twitter show 2 --json                  # Structured output
 twitter article 1234567890 --markdown  # Fetch Twitter Article as Markdown
+twitter lists                          # Lists you own or follow (get the IDs here)
 twitter list 1539453138322673664       # List timeline
 twitter list 1539453138322673664 --cursor "<next-cursor>"
 twitter list 1539453138322673664 --full-text
