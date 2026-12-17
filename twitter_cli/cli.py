@@ -48,11 +48,13 @@ from rich.console import Console
 from rich.table import Table
 import yaml
 
-from . import __version__
+from . import __version__, login as sign_in
+from .api_v2 import OAuthReader
+from .oauth import DEFAULT_PORT
 from .article import article_markdown_to_content_state
 from .auth import get_cookies, load_from_env
 from .cache import resolve_cached_tweet, save_tweet_cache
-from .exceptions import InvalidInputError, TwitterError
+from .exceptions import AuthenticationError, InvalidInputError, TwitterError
 try:
     from .client import TwitterClient, _url_fetch
 except ImportError:  # pragma: no cover - allows `twitter doctor` to run when runtime deps are missing
@@ -154,7 +156,21 @@ def _load_tweets_from_json(path):
         raise RuntimeError("Invalid tweet JSON file %s: %s" % (path, exc))
 
 
+def _read_client(config: ConfigDict, quiet: bool) -> TwitterClient | OAuthReader:
+    return sign_in.active_reader() or _get_client(config, quiet=quiet)
+
+
 def _get_client(config=None, quiet=False):
+    # type: (Optional[Dict[str, Any]], bool) -> TwitterClient
+    if sign_in.active_reader() is not None:
+        raise InvalidInputError(
+            "This command needs web login. Run twitter login --browser to switch accounts. "
+            "OAuth supports status, whoami, user, user-posts and feed -t following."
+        )
+    return _web_client(config, quiet=quiet)
+
+
+def _web_client(config=None, quiet=False):
     # type: (Optional[Dict[str, Any]], bool) -> TwitterClient
     """Create an authenticated API client."""
     if not quiet:
@@ -321,7 +337,7 @@ def cli(ctx, verbose, compact, time_style):
     # type: (Any, bool, bool, Optional[str]) -> None
     """twitter — Twitter/X CLI tool 🐦"""
     ensure_utf8_streams()
-    _setup_logging(verbose)
+    _setup_logging(verbose and ctx.invoked_subcommand != "login")
     ctx.ensure_object(dict)
     ctx.obj["compact"] = compact
     if time_style is None:
@@ -514,7 +530,7 @@ def feed(ctx, feed_type, max_count, cursor, as_json, as_yaml, input_file, output
                 console.print("   Loaded %d tweets" % len(tweets))
         else:
             fetch_count = _resolve_configured_count(config, max_count)
-            client = _get_client(config, quiet=not rich_output)
+            client = _read_client(config, quiet=not rich_output)
             label = "following feed" if feed_type == "following" else "home timeline"
             if rich_output:
                 console.print("📡 Fetching %s (%d tweets)...\n" % (label, fetch_count))
@@ -754,7 +770,7 @@ def user(screen_name, as_json, as_yaml):
     config = load_config()
     try:
         rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml)
-        client = _get_client(config, quiet=not rich_output)
+        client = _read_client(config, quiet=not rich_output)
         if rich_output:
             console.print("👤 Fetching user @%s..." % screen_name)
         profile = client.fetch_user(screen_name)
@@ -781,7 +797,7 @@ def user_posts(ctx, screen_name, max_count, as_json, as_yaml, output_file, full_
     config = load_config()
     def _run():
         rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml, compact=compact)
-        client = _get_client(config, quiet=not rich_output)
+        client = _read_client(config, quiet=not rich_output)
         if rich_output:
             console.print("👤 Fetching @%s's profile..." % screen_name)
         profile = client.fetch_user(screen_name)
@@ -1500,6 +1516,70 @@ def quote_tweet(tweet_id, text, images, videos, as_json, as_yaml):
         console.print("🔗 %s" % payload["url"])
 
 
+@cli.command()
+@click.option("--browser", is_flag=True, help="Open X in the system browser and verify on return.")
+@click.option("--qrcode", is_flag=True, hidden=True)
+@click.option("--oauth", is_flag=True, help="Use the official read-only X API (may incur API fees).")
+@click.option("--client-id", envvar="TWITTER_CLIENT_ID", help="Public Native App ID for --oauth.")
+@click.option("--port", type=click.IntRange(1024, 65535), help="OAuth callback port (default 8765).")
+@click.option("--timeout", type=click.IntRange(1, 900), help="OAuth wait in seconds (default 180).")
+@structured_output_options
+def login(
+    browser: bool, qrcode: bool, oauth: bool, client_id: str | None,
+    port: int | None, timeout: int | None, as_json: bool, as_yaml: bool,
+) -> None:
+    """Verify web login, or explicitly select X's read-only OAuth API."""
+    mode = _structured_mode(as_json=as_json, as_yaml=as_yaml)
+    try:
+        if qrcode:
+            raise InvalidInputError("X has no native CLI QR flow. Use twitter login --browser.")
+        if browser and oauth:
+            raise InvalidInputError("Choose either --browser or --oauth.")
+        if oauth:
+            if not client_id:
+                raise InvalidInputError("Set TWITTER_CLIENT_ID to your X Native App's Client ID.")
+            if not mode:
+                console.print("Authorize read access on X. X API charges may apply.")
+            profile = sign_in.oauth_login(client_id, port or DEFAULT_PORT, timeout or 180)
+            method = "oauth"
+        else:
+            client_opt = click.get_current_context().get_parameter_source("client_id")
+            if port or timeout or client_opt == click.core.ParameterSource.COMMANDLINE:
+                raise InvalidInputError("--client-id, --port and --timeout require --oauth.")
+            has_env = bool(load_from_env())
+            method = "environment" if has_env else "browser"
+
+            def fetch_me() -> UserProfile:
+                return _web_client(load_config(), quiet=True).fetch_me()
+
+            try:
+                profile = sign_in.web_login(fetch_me, open_browser=browser, has_env=has_env)
+            except AuthenticationError:
+                if browser or has_env or not sys.stdin.isatty():
+                    raise
+                profile = sign_in.web_login(fetch_me, open_browser=True, has_env=False)
+    except (click.Abort, KeyboardInterrupt):
+        _exit_with_error(AuthenticationError("Login cancelled."))
+        return
+    except TwitterError as exc:
+        _exit_with_error(exc)
+        return
+
+    data = {"authenticated": True, "method": method, "user": _agent_user_profile(profile)}
+    if not emit_structured(data, as_json=as_json, as_yaml=as_yaml):
+        click.echo(f"Signed in as @{profile.screen_name} ({method}).", err=True)
+
+
+@cli.command()
+@structured_output_options
+def logout(as_json: bool, as_yaml: bool) -> None:
+    """Disconnect this CLI locally. Leave browser accounts and environment intact."""
+    _structured_mode(as_json=as_json, as_yaml=as_yaml)
+    _run_guarded(sign_in.logout)
+    if not emit_structured({"logged_out": True}, as_json=as_json, as_yaml=as_yaml):
+        click.echo("CLI signed out. Browser and X app permissions are unchanged.", err=True)
+
+
 @cli.command(name="status")
 @structured_output_options
 def status(as_json, as_yaml):
@@ -1508,7 +1588,7 @@ def status(as_json, as_yaml):
     config = load_config()
     try:
         rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml)
-        client = _get_client(config, quiet=not rich_output)
+        client = _read_client(config, quiet=not rich_output)
         profile = client.fetch_me()
     except (TwitterError, RuntimeError) as exc:
         payload = error_payload(_error_code_from_exc(exc), str(exc))
@@ -1533,7 +1613,7 @@ def whoami(as_json, as_yaml):
     config = load_config()
     try:
         rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml)
-        client = _get_client(config, quiet=not rich_output)
+        client = _read_client(config, quiet=not rich_output)
         if rich_output:
             console.print("👤 Fetching current user...")
         profile = client.fetch_me()
@@ -1755,19 +1835,22 @@ def doctor(refresh, as_json, as_yaml):
     })
 
     # 3. Auth presence (metadata only — never reveal cookie values)
-    env_cookies = load_from_env()
-    if env_cookies:
-        source = "env:cookie_string" if env_cookies.get("cookie_string") else "env:tokens"
-        checks.append({
-            "category": "auth",
-            "status": "pass",
-            "message": "Credentials present (%s)" % source,
-        })
+    try:
+        official = sign_in.active_reader()
+    except TwitterError as exc:
+        checks.append({"category": "auth", "status": "warning", "message": str(exc)})
     else:
+        env_cookies = None if official else load_from_env()
+        if official:
+            message = "Read-only X OAuth authorization saved (not checked online)"
+        elif env_cookies:
+            source = "env:cookie_string" if env_cookies.get("cookie_string") else "env:tokens"
+            message = "Credentials present (%s)" % source
+        else:
+            message = "No env credentials set; commands will attempt browser cookie extraction"
         checks.append({
-            "category": "auth",
-            "status": "warning",
-            "message": "No env credentials set; commands will attempt browser cookie extraction",
+            "category": "auth", "status": "pass" if official or env_cookies else "warning",
+            "message": message,
         })
 
     # 4. Transaction cache status

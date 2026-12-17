@@ -901,6 +901,7 @@ def get_cookies() -> Dict[str, str]:
     diagnostics: List[str] = []
 
     cookies = load_from_env()
+    from_environment = bool(cookies)
     if cookies:
         logger.info("Loaded cookies from environment variables")
 
@@ -934,6 +935,12 @@ def get_cookies() -> Dict[str, str]:
     try:
         verify_cookies(cookies["auth_token"], cookies["ct0"], cookies.get("cookie_string"))
     except RuntimeError:
+        if from_environment:
+            # A rejected explicit account must not select another local user.
+            raise AuthenticationError(
+                "X rejected the configured environment credentials. "
+                "Update them or unset them before using twitter login --browser."
+            ) from None
         logger.info("Cookie verification failed, re-extracting from browser")
         fresh_cookies, _ = extract_from_browser()
         if fresh_cookies:

@@ -14,7 +14,7 @@ tags:
 # twitter-cli — Twitter/X CLI Tool
 
 **Binary:** `twitter`
-**Credentials:** browser cookies (auto-extracted) or env vars
+**Authentication:** local web login or optional read-only X OAuth
 
 ## Setup
 
@@ -30,67 +30,18 @@ uv tool upgrade twitter-cli
 
 ## Authentication
 
-**IMPORTANT FOR AGENTS**: Before executing ANY twitter-cli command, you MUST first check if credentials exist. If not, you MUST proactively guide the user through the authentication process. Do NOT assume credentials are configured.
-
-**CRITICAL**: Write operations (posting tweets, replying, quoting) REQUIRE full browser cookies. Only providing `auth_token` + `ct0` via env vars may result in **226 error** ("looks like automated behavior"). For best results, use browser cookie extraction or `TWITTER_COOKIE_STRING` (full `Cookie:` header).
-
-### Step 0: Check if already authenticated
+Check `twitter status --json` for account access. Let the user complete sign-in on X. Never ask for passwords, cookies, codes, access tokens or private keys in chat.
 
 ```bash
-twitter status --yaml >/dev/null && echo "AUTH_OK" || echo "AUTH_NEEDED"
+twitter login                     # Verify the existing web login
+twitter login --browser           # Official X page, then confirm in the terminal
+twitter whoami --json             # Check the current account
+twitter logout                    # Clear CLI access only
 ```
 
-If `AUTH_OK`, skip to [Command Reference](#command-reference).
-If `AUTH_NEEDED`, proceed to guide the user:
+There is no native terminal QR flow for X. Web login uses configured environment credentials first. A rejected explicit account cannot silently select a different browser user.
 
-### Step 1: Guide user to authenticate
-
-**Method A: Browser cookie extraction (recommended)**
-
-Ensure user is logged into x.com in one of: Arc, Chrome, Edge, Firefox, Brave, Vivaldi, Zen. twitter-cli auto-extracts cookies.
-All Chrome profiles are scanned automatically. To specify a profile: `TWITTER_CHROME_PROFILE="Profile 2" twitter feed`.
-To point to a custom Chromium user data directory (e.g., Chromium, Opera, portable Chrome): `TWITTER_CHROMIUM_USER_DATA_DIR="/path/to/User Data" twitter feed`.
-To prioritize a specific browser: `TWITTER_BROWSER=chrome twitter feed` (supported: arc, chrome, edge, firefox, brave, vivaldi, zen).
-
-```bash
-twitter whoami
-```
-
-**Method B: Environment variables**
-
-```bash
-export TWITTER_AUTH_TOKEN="<auth_token from browser>"
-export TWITTER_CT0="<ct0 from browser>"
-twitter whoami
-```
-
-**Method C: Full cookie string (recommended for cloud/remote agents & Windows Chrome >=127)**
-
-Pass the full browser `Cookie:` header via `TWITTER_COOKIE_STRING` (preserves all session/anti-bot cookies and auto-extracts `auth_token` + `ct0`):
-
-```bash
-export TWITTER_COOKIE_STRING="auth_token=...; ct0=...; twid=..."
-twitter whoami
-```
-
-If asking the user to copy it:
-
-> 我需要你的 Twitter 登录凭证。请按以下步骤获取：
->
-> 1. 用 Chrome/Edge/Firefox 打开 https://x.com（确保已登录）
-> 2. 按 `F12` 打开开发者工具 → **Network** 标签
-> 3. 在页面上刷新，点击任意 `x.com` 请求
-> 4. 找到 **Request Headers** → **Cookie:** 这一行，右键 → 复制值
-> 5. 把完整 Cookie 字符串设置为 `TWITTER_COOKIE_STRING` 环境变量（⚠️ Cookie 包含登录信息，请不要分享给其他人）。
-
-### Step 2: Handle common auth issues
-
-| Symptom | Agent action |
-|---------|-------------|
-| `No Twitter cookies found` | Guide user to login to x.com in browser, or set env vars |
-| Read works, write returns 226 | Full cookies missing — use browser cookie extraction or `TWITTER_COOKIE_STRING` instead of minimal `auth_token`/`ct0` env vars |
-| `Cookie expired (401/403)` | Ask user to re-login to x.com and retry |
-| User changed password | All old cookies invalidated — re-extract |
+Only use `twitter login --oauth` if the user wants X API access and understands that charges may apply. It requires a public Native App Client ID via `TWITTER_CLIENT_ID` or `--client-id`, with the registered loopback callback `http://127.0.0.1:8765/callback`. The access token expires. This mode supports only `status`, `whoami`, `user`, `user-posts` and `feed -t following`. Never switch modes automatically to make a command work.
 
 ## Output Format
 

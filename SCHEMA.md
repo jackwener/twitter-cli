@@ -31,6 +31,9 @@ error:
 - `article` returns a single tweet object under `data`
 - `news` returns a list of Explore News story objects (`rank`, `title`, `name`, `category`, `context`, `query`, `url`, `post_count`, `trend_id`, `is_ai_trend`, `type`) under `data`
 - `doctor` returns `data.checks` (metadata only — never emits cookies or tokens)
+- `login` returns `data.authenticated`, `data.method` (`browser`, `environment` or `oauth`) and `data.user` after verification
+- `logout` returns `data.logged_out` and disconnects local access
+- Unsupported OAuth commands return `invalid_input`. Expired or missing authorization returns `not_authenticated`.
 - `status` returns `data.authenticated` plus `data.user`
 - `whoami` returns `data.user`
 - write commands (`post`, `reply`, `quote`, `article-publish`, etc.) also support explicit `--json` / `--yaml`

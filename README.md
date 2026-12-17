@@ -101,6 +101,10 @@ uv sync
 ### Quick Start
 
 ```bash
+# Optional interactive web login
+twitter login --browser
+twitter status --json
+
 # Fetch home timeline (For You)
 twitter feed
 
@@ -222,7 +226,28 @@ for tweet in tweets:
 
 ### Authentication
 
-twitter-cli uses this auth priority:
+Run `twitter login --browser`, sign in on X and confirm in the terminal. The CLI verifies the available browser account and prints its handle. If several accounts are signed in, check the result with `twitter whoami`. This CLI uses the sign-in options offered by X. There is no terminal QR mode.
+
+`twitter login` verifies the web credentials already available to the CLI. If none work in an interactive terminal, it offers browser login. An explicit environment login takes precedence. Clear it before using `--browser`. A failed login leaves your previous mode in place.
+
+#### Optional read-only X API
+
+Register a public Native App with [OAuth 2.0 PKCE](https://docs.x.com/fundamentals/authentication/oauth-2-0/user-access-token) and the exact callback `http://127.0.0.1:8765/callback`. Run the CLI and browser on the same machine. [X API charges](https://docs.x.com/x-api/getting-started/pricing) may apply.
+
+```bash
+twitter login --oauth --client-id YOUR_PUBLIC_CLIENT_ID
+twitter status --json
+twitter feed -t following -n 10
+twitter logout
+```
+
+You can set `TWITTER_CLIENT_ID` instead. Use `--port` only with a matching registered callback. The authorization wait defaults to 180 seconds (`--timeout 1` through `--timeout 900`). No client secret is needed. The CLI requests `tweet.read` and `users.read`. It supports `status`, `whoami`, `user`, `user-posts` and `feed -t following` in this mode. Timeline pages accept 1–100 posts. X can return a minimum of five posts for `user-posts`, even when fewer are displayed.
+
+The CLI stores its mode in `~/.twitter-cli/login.json` with owner-only file permissions on POSIX. OAuth mode stores a short-lived access token there in plaintext. Reauthorize after expiry. Unsupported operations and expired grants never switch to a web account. Use `twitter login --browser` to explicitly return to web mode.
+
+`twitter logout` drops the local grant and disables automatic sign-in until login succeeds. It leaves the browser, environment variables and app permissions on X unchanged. To revoke the grant on X, use X's connected-app settings.
+
+#### Web credential priority
 
 1. **Full cookie string**: `TWITTER_COOKIE_STRING` (full `Cookie:` header; auto-extracts `auth_token` + `ct0` while keeping all session cookies — great for remote servers, SigCLI, or Windows Chrome >=127)
 2. **Environment variables**: `TWITTER_AUTH_TOKEN` + `TWITTER_CT0`
@@ -498,6 +523,10 @@ uv tool upgrade twitter-cli
 ### 使用指南
 
 ```bash
+# 可选的交互式网页登录
+twitter login --browser
+twitter status --json
+
 # 时间线
 twitter feed
 twitter feed -t following
@@ -599,7 +628,28 @@ for tweet in tweets:
 
 ### 认证说明
 
-认证优先级：
+运行 `twitter login --browser`，在 X 官方页面完成登录，再回到终端确认。CLI 会验证可用的浏览器账号并显示用户名，多账号时可用 `twitter whoami` 核对。登录方式以 X 页面为准，CLI 不生成登录二维码。
+
+`twitter login` 先验证已有的网页登录。未配置有效登录时，交互终端可打开浏览器。显式设置的环境变量优先，使用 `--browser` 前请先取消相关设置。验证失败保留原有登录模式。
+
+#### 可选的 X 官方只读授权
+
+在 X 创建公共 Native App，启用 [OAuth 2.0 PKCE](https://docs.x.com/fundamentals/authentication/oauth-2-0/user-access-token)，回调地址填 `http://127.0.0.1:8765/callback`。浏览器和 CLI 需运行在同一台机器上。[X API 可能按量收费](https://docs.x.com/x-api/getting-started/pricing)。
+
+```bash
+twitter login --oauth --client-id YOUR_PUBLIC_CLIENT_ID
+twitter status --json
+twitter feed -t following -n 10
+twitter logout
+```
+
+也可用 `TWITTER_CLIENT_ID` 设置公开的 Client ID，无需客户端密钥。`--port` 必须和已注册的回调地址一致。默认等待 180 秒，`--timeout` 可设为 1–900 秒。只申请 `tweet.read` 和 `users.read`，支持 `status`、`whoami`、`user`、`user-posts` 和 `feed -t following`。每页可显示 1–100 条，查询用户推文时接口至少请求 5 条。
+
+`~/.twitter-cli/login.json` 记录登录模式，OAuth 模式还会明文保存短期令牌，在 POSIX 系统上仅当前用户可读写。授权到期后需重新授权。遇到授权过期或不支持的命令会直接提示，可主动用 `twitter login --browser` 切回网页登录。
+
+`twitter logout` 清除本地授权并暂停自动登录，不影响浏览器、环境变量及 X 端应用授权。如需在 X 端撤销授权，请在已关联应用设置里操作。
+
+#### 网页登录优先级
 
 1. **完整 Cookie 字符串**：`TWITTER_COOKIE_STRING`（完整 `Cookie:` 请求头，自动解析 `auth_token` + `ct0` 并保留全部会话 Cookie，适合云端/Windows Chrome >=127）
 2. **环境变量**：`TWITTER_AUTH_TOKEN` + `TWITTER_CT0`
