@@ -273,6 +273,20 @@ def test_article_whole_block_style_with_utf16_length_is_kept() -> None:
     assert _render_article_text_block(block, {}) == "**Results 👇 below**"
 
 
+def test_article_overshoot_is_only_valid_for_a_whole_block_style() -> None:
+    text = "🚀☀🚀 Hi"
+    block = {
+        "text": text,
+        "entityRanges": [{"key": 0, "offset": 4, "length": 3}],
+        "inlineStyleRanges": [
+            {"offset": 4, "length": 4, "style": "Bold"},
+            {"offset": 0, "length": 7, "style": "Italic"},
+        ],
+    }
+    links = {"0": {"type": "LINK", "data": {"url": "https://x.com"}}}
+    assert _render_article_text_block(block, links) == text
+
+
 def test_article_style_keeps_edge_spaces_outside_the_markers() -> None:
     block = {
         "text": "Note: read  this",

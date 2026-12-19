@@ -349,22 +349,21 @@ def _extract_atomic_content(block, entity_map):
 _extract_atomic_markdown = _extract_atomic_content
 
 
-def _valid_draft_range(offset, length, text):
-    # type: (Any, Any, str) -> Optional[Tuple[int, int]]
-    """Convert an article (offset, length) range into Python slice indices.
-
-    X returns article ranges in Unicode code points, not in the UTF-16 units Draft.js uses in the
-    browser, so they index a Python string directly. A style covering a whole block sometimes still
-    carries the UTF-16 length; that small overshoot is clamped, anything longer is invalid.
-    """
+def _valid_draft_range(
+    offset: Any, length: Any, text: str, *, style: bool = False
+) -> Optional[Tuple[int, int]]:
+    """X returns code point ranges, except for some whole-block UTF-16 styles."""
     if isinstance(offset, bool) or isinstance(length, bool):
         return None
     if not isinstance(offset, int) or not isinstance(length, int) or length <= 0 or offset < 0:
         return None
     end = offset + length
-    if offset >= len(text) or end > len(text) + sum(ord(ch) > 0xFFFF for ch in text):
-        return None
-    return offset, min(end, len(text))
+    if end <= len(text):
+        return offset, end
+    # Do not clip malformed links or partial styles to unrelated trailing text.
+    if style and offset == 0 and length == len(text) + sum(ord(ch) > 0xFFFF for ch in text):
+        return 0, len(text)
+    return None
 
 
 def _render_article_text_block(block, entity_map):
@@ -416,7 +415,7 @@ def _render_article_text_block(block, entity_map):
         if not isinstance(sr, dict):
             continue
         style = str(sr.get("style", "")).upper()
-        bounds = _valid_draft_range(sr.get("offset"), sr.get("length"), text)
+        bounds = _valid_draft_range(sr.get("offset"), sr.get("length"), text, style=True)
         if bounds is None:
             continue
         py_start, py_end = bounds
