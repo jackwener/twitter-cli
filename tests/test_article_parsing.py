@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from twitter_cli.parser import (
+    _best_mp4_url,
+    _extract_article_images,
     _extract_atomic_content,
     _normalize_article_entity_map,
     _parse_article,
@@ -178,3 +180,29 @@ class TestNormalizeAndParseArticle:
             "[![](https://pbs.twimg.com/media/2.jpg)](https://v.test/gif.mp4)",
             "![](https://pbs.twimg.com/media/3.jpg)",
         ]
+
+
+def test_mp4_variants_ignore_bad_rows_and_compare_rates_numerically():
+    variants = [
+        None,
+        {"content_type": "video/mp4", "url": 123},
+        {"content_type": "video/mp4", "url": "https://v.test/a", "bit_rate": "bad"},
+        {"content_type": "video/mp4", "url": "https://v.test/b", "bit_rate": 90},
+        {"content_type": "video/mp4", "url": "https://v.test/c", "bit_rate": "100"},
+    ]
+    assert _best_mp4_url(variants, "bit_rate") == "https://v.test/c"
+    assert _best_mp4_url({"unexpected": 1}, "bitrate") is None
+
+
+def test_article_video_can_have_an_inline_poster_or_no_poster():
+    block = {"entityRanges": [{"key": 0}]}
+    data = {"mediaItems": [{"mediaId": "v"}], "caption": "Demo [2]"}
+    entities = {"0": {"type": "MEDIA", "data": data}}
+    videos = {"v": "https://v.test/a(b).mp4"}
+    assert _extract_article_images(block, entities, {}, videos) == [
+        r"[Demo \[2\]](https://v.test/a%28b%29.mp4)"
+    ]
+    data["original_img_url"] = "https://pbs.twimg.com/poster.jpg"
+    assert _extract_article_images(block, entities, {}, videos) == [
+        r"[![Demo \[2\]](https://pbs.twimg.com/poster.jpg)](https://v.test/a%28b%29.mp4)"
+    ]

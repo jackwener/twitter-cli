@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from typing import Any, Callable, Dict, List, Optional, Tuple  # noqa: F401
@@ -301,22 +302,39 @@ def _extract_article_media_url_map(article_results):
     return media_url_map
 
 
-def _best_mp4_url(variants, rate_key):
-    # type: (Any, str) -> Optional[str]
-    """URL of the highest-bitrate MP4 variant, or None when there is no MP4."""
-    mp4 = [v for v in variants or [] if v.get("content_type") == "video/mp4" and v.get("url")]
-    return max(mp4, key=lambda v: v.get(rate_key) or 0)["url"] if mp4 else None
+def _best_mp4_url(variants: Any, rate_key: str) -> Optional[str]:
+    """Prefer the highest valid MP4 rate, accepting GIFs without a bitrate."""
+    if not isinstance(variants, list):
+        return None
+    best_url = None
+    best_rate = -1
+    for variant in variants:
+        if not isinstance(variant, dict) or variant.get("content_type") != "video/mp4":
+            continue
+        url = variant.get("url")
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            continue
+        try:
+            rate = int(variant.get(rate_key) or 0)
+        except (TypeError, ValueError, OverflowError):
+            rate = 0
+        if rate > best_rate:
+            best_url, best_rate = url, rate
+    return best_url
 
 
-def _extract_article_video_url_map(article_results):
-    # type: (Dict[str, Any]) -> Dict[str, str]
-    """Map article media ids to the best MP4 of each video and GIF."""
-    video_url_map = {}  # type: Dict[str, str]
+def _extract_article_video_url_map(article_results: Dict[str, Any]) -> Dict[str, str]:
+    """Use the same media aliases for playable videos as for their posters."""
+    video_url_map: Dict[str, str] = {}
     for media in article_results.get("media_entities") or []:
+        if not isinstance(media, dict):
+            continue
         url = _best_mp4_url(_deep_get(media, "media_info", "variants"), "bit_rate")
-        media_id = media.get("media_id") if isinstance(media, dict) else None
-        if url and isinstance(media_id, str):
-            video_url_map[media_id] = url
+        if url:
+            for key in ("media_id", "media_key", "id"):
+                media_id = media.get(key)
+                if isinstance(media_id, str) and media_id:
+                    video_url_map[media_id] = url
     return video_url_map
 
 
@@ -480,20 +498,27 @@ def _extract_article_images(block, entity_map, media_url_map, video_url_map=None
         entity = entity_map.get(str(entity_key)) if entity_key is not None else None
         if not isinstance(entity, dict):
             continue
+        # Inline posters can coexist with a separate video reference.
         image_url = _find_article_image_url(entity)
-        video_url = None  # type: Optional[str]
-        if not image_url:
-            media_items = _deep_get(entity, "data", "mediaItems") or []
-            for media_item in media_items:
-                media_id = media_item.get("mediaId") if isinstance(media_item, dict) else None
-                if isinstance(media_id, str) and media_id in media_url_map:
-                    image_url = media_url_map[media_id]
-                    video_url = (video_url_map or {}).get(media_id)
-                    break
-        if not image_url:
-            continue
-        image = "![%s](%s)" % (_find_article_caption(entity) or "", image_url)
-        parts.append("[%s](%s)" % (image, video_url) if video_url else image)
+        video_url = None
+        for item in _deep_get(entity, "data", "mediaItems") or []:
+            media_id = _deep_get(item, "mediaId")
+            if not isinstance(media_id, str):
+                continue
+            video_url = (video_url_map or {}).get(media_id)
+            if video_url or media_id in media_url_map:
+                image_url = image_url or media_url_map.get(media_id)
+                break
+        caption = _find_article_caption(entity) or ""
+        label = caption.replace("[", "\\[").replace("]", "\\]")
+        if image_url:
+            poster = quote(image_url, safe=":/?#[]@!$&'*+,;=%")
+            label = "![%s](%s)" % (label, poster)
+        if video_url:
+            target = quote(video_url, safe=":/?#[]@!$&'*+,;=%")
+            parts.append("[%s](%s)" % (label or "Video", target))
+        elif image_url:
+            parts.append(label)
     return parts
 
 
