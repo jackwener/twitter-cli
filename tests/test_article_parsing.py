@@ -122,3 +122,59 @@ class TestNormalizeAndParseArticle:
         assert result["article_title"] == "Test Article"
         assert "---" in result["article_text"]
         assert "![Diagram](https://pbs.twimg.com/media/test.jpg)" in result["article_text"]
+
+    def test_videos_and_gifs_link_to_the_best_mp4(self):
+        def media(media_id, info):
+            poster = {"original_img_url": "https://pbs.twimg.com/media/%s.jpg" % media_id}
+            return {"media_id": media_id, "media_info": {"preview_image": poster, **info}}
+
+        def entity(key, data):
+            return {"key": key, "value": {"type": "MEDIA", "data": data}}
+
+        result = {
+            "title": "T",
+            "content_state": {
+                "blocks": [
+                    {"type": "atomic", "text": " ", "entityRanges": [{"key": key, "length": 1, "offset": 0}]}
+                    for key in (0, 1, 2)
+                ],
+                "entityMap": [
+                    entity("0", {"caption": "Demo", "mediaItems": [{"mediaId": "1"}]}),
+                    entity("1", {"mediaItems": [{"mediaId": "2"}]}),
+                    entity("2", {"mediaItems": [{"mediaId": "3"}]}),
+                ],
+            },
+            "media_entities": [
+                media(
+                    "1",
+                    {
+                        "__typename": "ApiVideo",
+                        "variants": [
+                            {"bit_rate": 256000, "content_type": "video/mp4", "url": "https://v.test/low.mp4"},
+                            {"content_type": "application/x-mpegURL", "url": "https://v.test/pl.m3u8"},
+                            {"bit_rate": 832000, "content_type": "video/mp4", "url": "https://v.test/high.mp4"},
+                        ],
+                    },
+                ),
+                media(
+                    "2",
+                    {
+                        "__typename": "ApiGif",
+                        "variants": [{"bit_rate": 0, "content_type": "video/mp4", "url": "https://v.test/gif.mp4"}],
+                    },
+                ),
+                media(
+                    "3",
+                    {
+                        "__typename": "ApiVideo",
+                        "variants": [{"content_type": "application/x-mpegURL", "url": "https://v.test/pl.m3u8"}],
+                    },
+                ),
+            ],
+        }
+        parsed = _parse_article({"article": {"article_results": {"result": result}}})
+        assert parsed["article_text"].split("\n\n") == [
+            "[![Demo](https://pbs.twimg.com/media/1.jpg)](https://v.test/high.mp4)",
+            "[![](https://pbs.twimg.com/media/2.jpg)](https://v.test/gif.mp4)",
+            "![](https://pbs.twimg.com/media/3.jpg)",
+        ]

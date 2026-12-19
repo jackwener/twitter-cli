@@ -159,14 +159,8 @@ def _extract_media(legacy):
                 _tweet_media("photo", media_item.get("media_url_https", ""), media_item)
             )
         elif media_type in {"video", "animated_gif"}:
-            variants = media_item.get("video_info", {}).get("variants", [])
-            mp4_variants = [v for v in variants if v.get("content_type") == "video/mp4"]
-            mp4_variants.sort(key=lambda v: v.get("bitrate", 0), reverse=True)
-            url = (
-                mp4_variants[0]["url"]
-                if mp4_variants
-                else media_item.get("media_url_https", "")
-            )
+            variants = _deep_get(media_item, "video_info", "variants")
+            url = _best_mp4_url(variants, "bitrate") or media_item.get("media_url_https", "")
             media.append(
                 _tweet_media(
                     media_type,
@@ -305,6 +299,25 @@ def _extract_article_media_url_map(article_results):
             if isinstance(candidate, str) and candidate:
                 media_url_map[candidate] = image_url
     return media_url_map
+
+
+def _best_mp4_url(variants, rate_key):
+    # type: (Any, str) -> Optional[str]
+    """URL of the highest-bitrate MP4 variant, or None when there is no MP4."""
+    mp4 = [v for v in variants or [] if v.get("content_type") == "video/mp4" and v.get("url")]
+    return max(mp4, key=lambda v: v.get(rate_key) or 0)["url"] if mp4 else None
+
+
+def _extract_article_video_url_map(article_results):
+    # type: (Dict[str, Any]) -> Dict[str, str]
+    """Map article media ids to the best MP4 of each video and GIF."""
+    video_url_map = {}  # type: Dict[str, str]
+    for media in article_results.get("media_entities") or []:
+        url = _best_mp4_url(_deep_get(media, "media_info", "variants"), "bit_rate")
+        media_id = media.get("media_id") if isinstance(media, dict) else None
+        if url and isinstance(media_id, str):
+            video_url_map[media_id] = url
+    return video_url_map
 
 
 def _extract_atomic_content(block, entity_map):
@@ -453,9 +466,13 @@ def _find_article_caption(value):
                 return found
     return None
 
-def _extract_article_images(block, entity_map, media_url_map):
-    # type: (Dict[str, Any], Dict[str, Any], Dict[str, str]) -> List[str]
-    """Convert atomic Draft.js image entities to Markdown image lines."""
+
+def _extract_article_images(block, entity_map, media_url_map, video_url_map=None):
+    # type: (Dict[str, Any], Dict[str, Any], Dict[str, str], Optional[Dict[str, str]]) -> List[str]
+    """Convert atomic Draft.js media entities to Markdown.
+
+    Pictures become image lines. Videos and GIFs become their poster linking to the MP4.
+    """
     parts = []  # type: List[str]
     for entity_range in block.get("entityRanges", []) or []:
         if not isinstance(entity_range, dict):
@@ -465,18 +482,22 @@ def _extract_article_images(block, entity_map, media_url_map):
         if not isinstance(entity, dict):
             continue
         image_url = _find_article_image_url(entity)
+        video_url = None  # type: Optional[str]
         if not image_url:
             media_items = _deep_get(entity, "data", "mediaItems") or []
             for media_item in media_items:
                 media_id = media_item.get("mediaId") if isinstance(media_item, dict) else None
                 if isinstance(media_id, str) and media_id in media_url_map:
                     image_url = media_url_map[media_id]
+                    video_url = (video_url_map or {}).get(media_id)
                     break
         if not image_url:
             continue
-        caption = _find_article_caption(entity) or ""
-        parts.append("![%s](%s)" % (caption, image_url))
+        image = "![%s](%s)" % (_find_article_caption(entity) or "", image_url)
+        parts.append("[%s](%s)" % (image, video_url) if video_url else image)
     return parts
+
+
 def _parse_article(tweet_data):
     # type: (Dict[str, Any]) -> Dict[str, Any]
     """Extract Twitter Article data (long-form content) from a tweet.
@@ -496,6 +517,7 @@ def _parse_article(tweet_data):
 
     entity_map = _normalize_article_entity_map(content_state.get("entityMap", {}))
     media_url_map = _extract_article_media_url_map(article_results)
+    video_url_map = _extract_article_video_url_map(article_results)
 
     # Convert draft.js blocks to Markdown
     parts = []  # type: List[str]
@@ -504,7 +526,7 @@ def _parse_article(tweet_data):
         block_type = block.get("type", "unstyled")  # type: str
         if block_type == "atomic":
             parts.extend(_extract_atomic_content(block, entity_map))
-            parts.extend(_extract_article_images(block, entity_map, media_url_map))
+            parts.extend(_extract_article_images(block, entity_map, media_url_map, video_url_map))
             ordered_counter = 0
             continue
         text = _render_article_text_block(block, entity_map)
