@@ -813,15 +813,14 @@ class TwitterClient:
             return result["rest_id"]
         raise TwitterAPIError(0, "Failed to publish article")
 
-    def fetch_lists(self):
-        # type: () -> List[TwitterList]
-        """Fetch the Lists the current user owns or follows."""
-        lists = {}  # type: Dict[str, TwitterList]
-        cursor = None  # type: Optional[str]
-        max_pages = 10
+    def fetch_lists(self) -> list[TwitterList]:
+        """Fetch up to ten pages of Lists the current user owns or follows."""
+        lists: dict[str, TwitterList] = {}
+        cursor = None
+        seen_cursors: set[str] = set()
 
-        for _ in range(max_pages):
-            variables = {"count": 100}  # type: Dict[str, Any]
+        for _ in range(10):
+            variables: dict[str, Any] = {"count": 100}
             if cursor:
                 variables["cursor"] = cursor
             data = self._graphql_get("ListsManagementPageTimeline", variables, FEATURES)
@@ -831,35 +830,57 @@ class TwitterClient:
             if not isinstance(instructions, list):
                 raise TwitterAPIError(0, "Unexpected response shape for Lists")
 
-            next_cursor = None
+            cursor = None
             for instruction in instructions:
-                # Later pages append to the module instead of adding a new entry.
-                for entry in instruction.get("entries") or [
-                    {"entryId": instruction.get("moduleEntryId"), "content": {"items": instruction.get("moduleItems")}}
-                ]:
-                    entry_id = entry.get("entryId") or ""
-                    content = entry.get("content") or {}
+                if not isinstance(instruction, dict):
+                    raise TwitterAPIError(0, "Invalid Lists timeline instruction")
+                # Later pages can append items to an existing module.
+                if "moduleEntryId" in instruction:
+                    entries = [{
+                        "entryId": instruction["moduleEntryId"],
+                        "content": {"items": instruction.get("moduleItems")},
+                    }]
+                else:
+                    entries = instruction.get("entries", [])
+                if not isinstance(entries, list):
+                    raise TwitterAPIError(0, "Invalid Lists timeline entries")
+                for entry in entries:
+                    if not isinstance(entry, dict) or not isinstance(entry.get("content"), dict):
+                        raise TwitterAPIError(0, "Invalid Lists timeline entry")
+                    content = entry["content"]
                     if content.get("cursorType") == "Bottom":
-                        next_cursor = content.get("value")
-                    # The page also suggests Lists to follow; those are not the user's.
-                    if not entry_id.startswith("owned-subscribed-list-module"):
+                        cursor = content.get("value")
+                        if cursor is not None and not isinstance(cursor, str):
+                            raise TwitterAPIError(0, "Invalid Lists pagination cursor")
                         continue
-                    for item in content.get("items") or []:
+                    # Exclude suggestions, even if they contain valid List records.
+                    entry_id = entry.get("entryId")
+                    if not isinstance(entry_id, str) or not entry_id.startswith(
+                        "owned-subscribed-list-module"
+                    ):
+                        continue
+                    items = content.get("items")
+                    if not isinstance(items, list):
+                        raise TwitterAPIError(0, "Invalid Lists module")
+                    for item in items:
                         raw = _deep_get(item, "item", "itemContent", "list")
-                        if not isinstance(raw, dict) or not raw.get("id_str"):
+                        if not isinstance(raw, dict):
                             continue
-                        lists.setdefault(raw["id_str"], TwitterList(
-                            id=raw["id_str"],
-                            name=raw.get("name") or "",
-                            description=raw.get("description") or "",
-                            member_count=raw.get("member_count") or 0,
-                            subscriber_count=raw.get("subscriber_count") or 0,
-                            private=raw.get("mode") == "Private",
-                        ))
+                        list_id = raw.get("id_str")
+                        if not isinstance(list_id, str) or not list_id or list_id in lists:
+                            continue
+                        lists[list_id] = TwitterList(
+                            id=list_id,
+                            name=str(raw.get("name") or ""),
+                            description=str(raw.get("description") or ""),
+                            member_count=_parse_int(raw.get("member_count"), 0),
+                            subscriber_count=_parse_int(raw.get("subscriber_count"), 0),
+                            private=str(raw.get("mode")).lower() == "private",
+                        )
 
-            if not next_cursor or next_cursor == cursor:
+            if not cursor or cursor in seen_cursors:
                 break
-            cursor = next_cursor
+            seen_cursors.add(cursor)
 
         return list(lists.values())
 

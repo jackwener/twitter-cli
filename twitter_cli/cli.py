@@ -47,6 +47,7 @@ import click
 from click.shell_completion import get_completion_class
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 import yaml
 
 from . import __version__
@@ -89,6 +90,7 @@ from .serialization import (
     tweets_to_data,
     tweets_to_compact_json,
     tweets_to_json,
+    twitter_lists_to_data,
     user_profile_to_dict,
     users_to_data,
 )
@@ -1176,12 +1178,11 @@ def my_lists(ctx, as_json, as_yaml):
     rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml, compact=compact)
 
     def _run():
-        client = _get_client(config)
+        client = _get_client(config, quiet=not rich_output)
         if rich_output:
             console.print("📋 Fetching your Lists...\n")
         lists = client.fetch_lists()
 
-        from .serialization import twitter_lists_to_data
         data = twitter_lists_to_data(lists)
         if compact:
             click.echo(json.dumps(data, ensure_ascii=False, indent=2))
@@ -1189,14 +1190,13 @@ def my_lists(ctx, as_json, as_yaml):
         if emit_structured(data, as_json=as_json, as_yaml=as_yaml):
             return
 
-        from rich.table import Table
         table = Table(title="📋 Lists — %d" % len(lists))
         table.add_column("ID", style="dim")
         table.add_column("Name", style="bold")
         table.add_column("Members", justify="right")
         table.add_column("Private")
         for item in lists:
-            table.add_row(item.id, item.name, str(item.member_count), "yes" if item.private else "")
+            table.add_row(Text(item.id), Text(item.name), str(item.member_count), "yes" if item.private else "")
         console.print(table)
         console.print()
 

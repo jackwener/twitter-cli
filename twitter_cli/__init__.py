@@ -28,7 +28,7 @@ if TYPE_CHECKING:
         TwitterError,
     )
     from .filter import filter_tweets
-    from .models import Author, BookmarkFolder, Metrics, Tweet, TweetMedia, UserProfile
+    from .models import Author, BookmarkFolder, Metrics, Tweet, TweetMedia, TwitterList, UserProfile
     from .serialization import (
         bookmark_folder_to_dict,
         bookmark_folders_to_data,
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         tweets_to_compact_json,
         tweets_to_data,
         tweets_to_json,
+        twitter_lists_to_data,
         user_profile_to_dict,
         users_to_data,
         users_to_json,
@@ -51,6 +52,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "filter_tweets": (".filter", "filter_tweets"),
     "Author": (".models", "Author"),
     "BookmarkFolder": (".models", "BookmarkFolder"),
+    "TwitterList": (".models", "TwitterList"),
     "Metrics": (".models", "Metrics"),
     "Tweet": (".models", "Tweet"),
     "TweetMedia": (".models", "TweetMedia"),
@@ -73,6 +75,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "tweets_to_compact_json": (".serialization", "tweets_to_compact_json"),
     "bookmark_folder_to_dict": (".serialization", "bookmark_folder_to_dict"),
     "bookmark_folders_to_data": (".serialization", "bookmark_folders_to_data"),
+    "twitter_lists_to_data": (".serialization", "twitter_lists_to_data"),
     "user_profile_to_dict": (".serialization", "user_profile_to_dict"),
     "users_to_data": (".serialization", "users_to_data"),
     "users_to_json": (".serialization", "users_to_json"),
@@ -86,6 +89,7 @@ __all__ = [
     "filter_tweets",
     "Author",
     "BookmarkFolder",
+    "TwitterList",
     "Metrics",
     "Tweet",
     "TweetMedia",
@@ -108,6 +112,7 @@ __all__ = [
     "tweets_to_compact_json",
     "bookmark_folder_to_dict",
     "bookmark_folders_to_data",
+    "twitter_lists_to_data",
     "user_profile_to_dict",
     "users_to_data",
     "users_to_json",

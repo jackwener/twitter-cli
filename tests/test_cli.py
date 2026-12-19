@@ -1090,7 +1090,8 @@ def test_cli_article_publish_json_and_draft_yaml(monkeypatch, tmp_path) -> None:
     assert yaml_payload["data"]["published"] is False
 
 
-def test_cli_lists_json(monkeypatch) -> None:
+@pytest.mark.parametrize("args", [["lists", "--json"], ["lists", "--yaml"], ["--compact", "lists"]])
+def test_cli_lists_machine_output(monkeypatch, args) -> None:
     class FakeClient:
         def fetch_lists(self) -> list[TwitterList]:
             return [TwitterList(id="7", name="Design", member_count=3, private=True)]
@@ -1098,8 +1099,9 @@ def test_cli_lists_json(monkeypatch) -> None:
     monkeypatch.setattr("twitter_cli.cli._get_client", lambda config=None, quiet=False: FakeClient())
     monkeypatch.setattr("twitter_cli.cli.load_config", lambda: {})
 
-    result = CliRunner().invoke(cli, ["lists", "--json"])
+    result = CliRunner().invoke(cli, args)
 
-    assert result.exit_code == 0
-    row = json.loads(result.output)["data"][0]
+    assert result.exit_code == 0, result.output
+    payload = yaml.safe_load(result.stdout) if "--yaml" in args else json.loads(result.stdout)
+    row = payload[0] if "--compact" in args else payload["data"][0]
     assert (row["id"], row["name"], row["memberCount"], row["private"]) == ("7", "Design", 3, True)
