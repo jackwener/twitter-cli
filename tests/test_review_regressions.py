@@ -245,34 +245,44 @@ def test_zen_linux_discovers_flatpak_config_zen_path(monkeypatch, tmp_path) -> N
     assert str(cookie_db) in found
 
 
-# ── 5. Parser: Draft.js UTF-16 emoji offsets & null-safe user dicts ──────
+# ── 5. Parser: article offsets after emoji & null-safe user dicts ────────
 
 
-def test_draft_js_emoji_utf16_roundtrip() -> None:
+def test_article_publish_sends_utf16_offsets() -> None:
     state = article_markdown_to_content_state("🚀 [Click here](https://x.com)")
-    block = state["blocks"][0]
-    entity_map = {item["key"]: item["value"] for item in state["entity_map"]}
-    rendered = _render_article_text_block(
-        {
-            "text": block["text"],
-            "entityRanges": block["entity_ranges"],
-            "inlineStyleRanges": [],
-        },
-        entity_map,
-    )
-    assert rendered == "🚀 [Click here](https://x.com)"
+    ranges = state["blocks"][0]["entity_ranges"]
+    assert [(r["offset"], r["length"]) for r in ranges] == [(3, 10)]
 
 
-def test_draft_js_emoji_utf16_bold_offset() -> None:
+def test_article_ranges_from_x_count_code_points() -> None:
+    """Shape returned by TweetResultByRestId: the link covers "here", the style covers "Hello"."""
     rendered = _render_article_text_block(
         {
-            "text": "🚀 Hello world!",
-            "entityRanges": [],
-            "inlineStyleRanges": [{"offset": 3, "length": 5, "style": "Bold"}],
+            "text": "🚀 Hello world, here",
+            "entityRanges": [{"key": 0, "offset": 15, "length": 4}],
+            "inlineStyleRanges": [{"offset": 2, "length": 5, "style": "Bold"}],
         },
-        {},
+        {"0": {"type": "LINK", "data": {"url": "https://x.com"}}},
     )
-    assert rendered == "🚀 **Hello** world!"
+    assert rendered == "🚀 **Hello** world, [here](https://x.com)"
+
+
+def test_article_whole_block_style_with_utf16_length_is_kept() -> None:
+    block = {"text": "Results 👇 below", "inlineStyleRanges": [{"offset": 0, "length": 16, "style": "Bold"}]}
+    assert len(block["text"]) == 15
+    assert _render_article_text_block(block, {}) == "**Results 👇 below**"
+
+
+def test_article_style_keeps_edge_spaces_outside_the_markers() -> None:
+    block = {
+        "text": "Note: read  this",
+        "inlineStyleRanges": [
+            {"offset": 0, "length": 6, "style": "Bold"},
+            {"offset": 10, "length": 2, "style": "Italic"},
+            {"offset": 11, "length": 5, "style": "Italic"},
+        ],
+    }
+    assert _render_article_text_block(block, {}) == "**Note:** read  *this*"
 
 
 def test_parser_handles_null_nested_user_dicts_and_null_strings() -> None:
