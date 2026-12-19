@@ -10,7 +10,7 @@ import yaml
 
 from twitter_cli.cli import cli
 from twitter_cli.formatter import article_to_markdown, print_tweet_table
-from twitter_cli.models import Author, BookmarkFolder, Metrics, Tweet, UserProfile
+from twitter_cli.models import Author, BookmarkFolder, Metrics, Tweet, TwitterList, UserProfile
 from twitter_cli.serialization import tweets_to_json
 
 
@@ -1088,3 +1088,18 @@ def test_cli_article_publish_json_and_draft_yaml(monkeypatch, tmp_path) -> None:
     yaml_payload = yaml.safe_load(draft_res.output)
     assert yaml_payload["data"]["id"] == "draft-1"
     assert yaml_payload["data"]["published"] is False
+
+
+def test_cli_lists_json(monkeypatch) -> None:
+    class FakeClient:
+        def fetch_lists(self) -> list[TwitterList]:
+            return [TwitterList(id="7", name="Design", member_count=3, private=True)]
+
+    monkeypatch.setattr("twitter_cli.cli._get_client", lambda config=None, quiet=False: FakeClient())
+    monkeypatch.setattr("twitter_cli.cli.load_config", lambda: {})
+
+    result = CliRunner().invoke(cli, ["lists", "--json"])
+
+    assert result.exit_code == 0
+    row = json.loads(result.output)["data"][0]
+    assert (row["id"], row["name"], row["memberCount"], row["private"]) == ("7", "Design", 3, True)

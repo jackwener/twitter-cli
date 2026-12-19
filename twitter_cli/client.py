@@ -52,7 +52,7 @@ from .graphql import (
     _update_features_from_html,
     operation_features,
 )
-from .models import BookmarkFolder, UserProfile
+from .models import BookmarkFolder, TwitterList, UserProfile
 from .parser import (
     _deep_get,
     _parse_int,
@@ -812,6 +812,56 @@ class TwitterClient:
         if result and result.get("rest_id"):
             return result["rest_id"]
         raise TwitterAPIError(0, "Failed to publish article")
+
+    def fetch_lists(self):
+        # type: () -> List[TwitterList]
+        """Fetch the Lists the current user owns or follows."""
+        lists = {}  # type: Dict[str, TwitterList]
+        cursor = None  # type: Optional[str]
+        max_pages = 10
+
+        for _ in range(max_pages):
+            variables = {"count": 100}  # type: Dict[str, Any]
+            if cursor:
+                variables["cursor"] = cursor
+            data = self._graphql_get("ListsManagementPageTimeline", variables, FEATURES)
+            instructions = _deep_get(
+                data, "data", "viewer", "list_management_timeline", "timeline", "instructions",
+            )
+            if not isinstance(instructions, list):
+                raise TwitterAPIError(0, "Unexpected response shape for Lists")
+
+            next_cursor = None
+            for instruction in instructions:
+                # Later pages append to the module instead of adding a new entry.
+                for entry in instruction.get("entries") or [
+                    {"entryId": instruction.get("moduleEntryId"), "content": {"items": instruction.get("moduleItems")}}
+                ]:
+                    entry_id = entry.get("entryId") or ""
+                    content = entry.get("content") or {}
+                    if content.get("cursorType") == "Bottom":
+                        next_cursor = content.get("value")
+                    # The page also suggests Lists to follow; those are not the user's.
+                    if not entry_id.startswith("owned-subscribed-list-module"):
+                        continue
+                    for item in content.get("items") or []:
+                        raw = _deep_get(item, "item", "itemContent", "list")
+                        if not isinstance(raw, dict) or not raw.get("id_str"):
+                            continue
+                        lists.setdefault(raw["id_str"], TwitterList(
+                            id=raw["id_str"],
+                            name=raw.get("name") or "",
+                            description=raw.get("description") or "",
+                            member_count=raw.get("member_count") or 0,
+                            subscriber_count=raw.get("subscriber_count") or 0,
+                            private=raw.get("mode") == "Private",
+                        ))
+
+            if not next_cursor or next_cursor == cursor:
+                break
+            cursor = next_cursor
+
+        return list(lists.values())
 
     def fetch_list_timeline(self, list_id, count=20, cursor=None, return_cursor=False):
         # type: (str, int, Optional[str], bool) -> Any

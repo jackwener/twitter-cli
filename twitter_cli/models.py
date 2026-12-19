@@ -1,6 +1,6 @@
 """Data models for twitter-cli.
 
-Defines Tweet, Author, Metrics, TweetMedia, BookmarkFolder, and UserProfile
+Defines Tweet, Author, Metrics, TweetMedia, BookmarkFolder, TwitterList, and UserProfile
 as simple dataclasses.
 """
 
@@ -76,6 +76,16 @@ class Tweet:
 class BookmarkFolder:
     id: str
     name: str
+
+
+@dataclass
+class TwitterList:
+    id: str
+    name: str
+    description: str = ""
+    member_count: int = 0
+    subscriber_count: int = 0
+    private: bool = False
 
 
 @dataclass

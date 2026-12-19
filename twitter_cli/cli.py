@@ -13,6 +13,7 @@ Read commands:
     twitter likes elonmusk            # user likes
     twitter tweet <id>                # tweet detail + replies
     twitter article <id>              # Twitter Article as Markdown
+    twitter lists                     # Lists you own or follow
     twitter list <id>                 # list timeline
     twitter followers <handle>        # followers list
     twitter following <handle>        # following list
@@ -1162,6 +1163,44 @@ def article_publish(markdown_file, title, draft, as_json, as_yaml):
     )
     if payload and not mode:
         console.print("🔗 %s" % payload["url"])
+
+
+@cli.command(name="lists")
+@structured_output_options
+@click.pass_context
+def my_lists(ctx, as_json, as_yaml):
+    # type: (Any, bool, bool) -> None
+    """Show the Twitter Lists you own or follow."""
+    compact = ctx.obj.get("compact", False)
+    config = load_config()
+    rich_output = use_rich_output(as_json=as_json, as_yaml=as_yaml, compact=compact)
+
+    def _run():
+        client = _get_client(config)
+        if rich_output:
+            console.print("📋 Fetching your Lists...\n")
+        lists = client.fetch_lists()
+
+        from .serialization import twitter_lists_to_data
+        data = twitter_lists_to_data(lists)
+        if compact:
+            click.echo(json.dumps(data, ensure_ascii=False, indent=2))
+            return
+        if emit_structured(data, as_json=as_json, as_yaml=as_yaml):
+            return
+
+        from rich.table import Table
+        table = Table(title="📋 Lists — %d" % len(lists))
+        table.add_column("ID", style="dim")
+        table.add_column("Name", style="bold")
+        table.add_column("Members", justify="right")
+        table.add_column("Private")
+        for item in lists:
+            table.add_row(item.id, item.name, str(item.member_count), "yes" if item.private else "")
+        console.print(table)
+        console.print()
+
+    _run_guarded(_run)
 
 
 @cli.command(name="list")

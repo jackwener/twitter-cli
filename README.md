@@ -161,7 +161,8 @@ twitter article 1234567890 --output article.md
 twitter article-publish post.md --title "My Article"          # Publish X Article
 twitter article-publish post.md --title "My Draft" --draft    # Save as draft
 
-# List timeline
+# Lists you own or follow, then one List's timeline
+twitter lists
 twitter list 1539453138322673664
 twitter list 1539453138322673664 --cursor "<next-cursor-from-previous-response>"
 twitter list 1539453138322673664 --full-text
@@ -538,7 +539,8 @@ twitter article 1234567890 --output article.md
 twitter article-publish post.md --title "我的长文"
 twitter article-publish post.md --title "草稿标题" --draft
 
-# 列表时间线
+# 自己创建或关注的列表，以及单个列表的时间线
+twitter lists
 twitter list 1539453138322673664
 twitter list 1539453138322673664 --cursor "<上一页返回的 nextCursor>"
 twitter list 1539453138322673664 --full-text
