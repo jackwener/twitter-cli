@@ -17,6 +17,13 @@ def _patch_home(monkeypatch, tmp_path) -> None:
         monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
 
+@pytest.fixture
+def no_installed_browsers(monkeypatch) -> None:
+    """Ignore browser profiles on the developer's machine; only the fake loaders count."""
+    monkeypatch.setattr(auth, "_iter_chrome_cookie_files", lambda name: [])
+    monkeypatch.setattr(auth, "_iter_zen_cookie_files", lambda: [])
+
+
 def test_get_cookies_prefers_env(monkeypatch) -> None:
     monkeypatch.setattr(auth, "load_from_env", lambda: {"auth_token": "env-token", "ct0": "env-csrf"})
     monkeypatch.setattr(auth, "extract_from_browser", lambda: pytest.fail("should not extract from browser"))
@@ -101,7 +108,7 @@ def test_extract_from_browser_logs_warning_when_all_methods_fail(monkeypatch, ca
     assert "Twitter cookie extraction failed in both in-process and subprocess modes" in caplog.text
 
 
-def test_extract_in_process_supports_arc(monkeypatch) -> None:
+def test_extract_in_process_supports_arc(monkeypatch, no_installed_browsers) -> None:
     class Cookie:
         def __init__(self, domain: str, name: str, value: str) -> None:
             self.domain = domain
@@ -392,7 +399,7 @@ def test_get_cookies_includes_keychain_hint_in_error(monkeypatch) -> None:
     assert "twitter -v" in msg
 
 
-def test_extract_in_process_returns_diagnostics_on_failure(monkeypatch) -> None:
+def test_extract_in_process_returns_diagnostics_on_failure(monkeypatch, no_installed_browsers) -> None:
     """_extract_in_process should return diagnostics containing error strings."""
     from types import SimpleNamespace
 
