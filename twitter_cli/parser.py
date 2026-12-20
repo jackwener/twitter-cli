@@ -46,7 +46,7 @@ def _parse_int(value, default):
         if not text:
             return default
         return int(float(text))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -84,7 +84,7 @@ def _opt_int(value):
         if not text:
             return None
         return int(float(text))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
