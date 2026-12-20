@@ -210,3 +210,39 @@ def test_parse_user_result_handles_post_legacy_user_by_rest_id_shape() -> None:
     assert profile.verified is True
     assert profile.viewer_following is True
     assert profile.viewer_followed_by is False
+
+
+# ── int() overflow on huge / inf-like numeric strings (float("1e999") == inf) ──
+
+
+def test_parse_int_and_opt_int_survive_infinity_strings() -> None:
+    from twitter_cli.parser import _opt_int, _parse_int
+
+    # JSON numbers like 1e999 parse as float('inf'); str() -> "inf" -> float() -> inf
+    # -> int(inf) raises OverflowError, which used to escape these two helpers.
+    for value in ("inf", "1e999", float("inf"), "9" * 400, "1e400"):
+        assert _parse_int(value, 0) == 0
+        assert _opt_int(value) is None
+    # Normal values still work.
+    assert _parse_int("1,234", 0) == 1234
+    assert _opt_int("42") == 42
+    assert _parse_int("3.0", 0) == 3
+
+
+def test_optional_int_and_config_as_int_survive_infinity() -> None:
+    from twitter_cli.config import _as_int
+    from twitter_cli.serialization import _optional_int
+
+    assert _optional_int(float("inf")) is None
+    assert _as_int(float("inf"), 7) == 7
+    assert _optional_int(5) == 5
+
+
+def test_extract_post_count_survives_huge_numbers() -> None:
+    from twitter_cli.client import _extract_post_count
+
+    assert _extract_post_count("9" * 400 + " posts") is None
+    assert _extract_post_count("1.5K posts") == 1500
+    assert _extract_post_count("1.5B posts") == 1_500_000_000
+    assert _extract_post_count("no count here") is None
+

@@ -162,7 +162,7 @@ def _as_int(value: Any, default: int) -> int:
     """Best-effort int conversion."""
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 

@@ -189,7 +189,11 @@ def _extract_post_count(text):
         numeric *= 1_000_000
     elif suffix == "B":
         numeric *= 1_000_000_000
-    return int(round(numeric))
+    try:
+        return int(round(numeric))
+    except (OverflowError, ValueError):
+        # A long digit run (or a forced "1e999") overflows float/int conversion.
+        return None
 
 
 def _twitter_deeplink_to_url(url):
